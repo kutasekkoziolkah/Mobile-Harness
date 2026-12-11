@@ -69,16 +69,19 @@ internal class AgentSkillSession private constructor(
                     AgentKind.CLAUDE_CODE -> "/root/.claude/skills"
                     AgentKind.DEEPSEEK_HARNESS -> "/root/.agents/skills"
                     AgentKind.ANTIGRAVITY -> "/root/.gemini/config/skills"
+                    AgentKind.PI -> "/root/.pi/skills"
                 }
                 val competing = when (kind) {
                     AgentKind.CLAUDE_CODE -> listOf(".claude/skills")
                     AgentKind.DEEPSEEK_HARNESS -> listOf(".agents/skills", ".dsh/skills")
                     AgentKind.ANTIGRAVITY -> listOf(".agents/skills", ".agent/skills")
+                    AgentKind.PI -> listOf(".pi/skills")
                 }
                 val legacyPersonal = when (kind) {
                     AgentKind.CLAUDE_CODE -> emptyList()
                     AgentKind.DEEPSEEK_HARNESS -> listOf("root/.dsh/skills")
                     AgentKind.ANTIGRAVITY -> listOf("root/.gemini/antigravity-cli/skills", "root/.gemini/skills")
+                    AgentKind.PI -> emptyList()
                 }
                 for (skill in enabled) {
                     if (skill.name == REA_SKILL && selected != REA_SKILL && !OnDeviceRea(context).skillInstalled()) continue
@@ -141,6 +144,15 @@ internal class AgentSkillSession private constructor(
                     AgentKind.DEEPSEEK_HARNESS -> {
                         File(staging, "dsh-mcp.yaml").writeText(deepSeekMcpOverlay(servers))
                         listOf("--patch", "$sessionPath/dsh-mcp.yaml")
+                    }
+                    AgentKind.PI -> {
+                        File(staging, "mcp.json").writeText(mergeMcpConfigs("", servers))
+                        val rules = managed.filter { it.allowClaudeTools && it.name in servers }
+                            .map { "mcp__${it.name}__*" } + if (reaEnabled) listOf("mcp__${reaServer}__*") else emptyList()
+                        buildList {
+                            addAll(listOf("--mcp-config", "$sessionPath/mcp.json"))
+                            if (rules.isNotEmpty()) addAll(listOf("--allowedTools", rules.joinToString(",")))
+                        }
                     }
                 }
                 val status = if (reaEnabled) statusFile(context, kind) else null

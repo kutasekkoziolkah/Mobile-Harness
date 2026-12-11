@@ -87,7 +87,7 @@ class PiRuntimeBridge(
                 env["ANTHROPIC_BASE_URL"] = provider.baseUrl.trimEnd('/')
                 env["ANTHROPIC_MODEL"] = provider.model
             }
-            ProviderKind.OPENROUTER -> {
+            ProviderKind.LLM_ROUTER -> {
                 env["OPENROUTER_API_KEY"] = secret
                 env["OPENROUTER_BASE_URL"] = provider.baseUrl.trimEnd('/')
             }
@@ -366,14 +366,14 @@ class PiRuntimeBridge(
         // Best-effort foreground progress notification; no-op if not implemented.
     }
 
-    private fun emitCompletedOnce(sessionId: String) {
+    private suspend fun emitCompletedOnce(sessionId: String) = withContext(Dispatchers.IO) {
         if (finishedSessions.add(sessionId)) {
             eventBus.emit(RuntimeEvent.SessionCompleted(sessionId))
             finishForegroundRuntime(completed = true, projectName = activeProjectSlug ?: "project", detail = AppStrings.get(context, R.string.rt_bridge_finished, "Pi"))
         }
     }
 
-    private fun emitFailureOnce(sessionId: String, reason: String) {
+    private suspend fun emitFailureOnce(sessionId: String, reason: String) = withContext(Dispatchers.IO) {
         if (finishedSessions.add(sessionId)) {
             eventBus.emit(RuntimeEvent.SessionFailed(sessionId, reason))
             finishForegroundRuntime(completed = false, projectName = activeProjectSlug ?: "project", detail = reason)
