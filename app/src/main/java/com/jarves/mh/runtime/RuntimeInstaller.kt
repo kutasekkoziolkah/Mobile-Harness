@@ -21,6 +21,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import com.jarves.mh.model.DevStack
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
@@ -716,7 +717,12 @@ class RuntimeInstaller(private val context: Context) {
             outputFile = installLog,
         )
         try {
-            val exit = process.waitFor()
+            val exit = withTimeoutOrNull(300_000L) {
+                process.waitFor()
+            } ?: run {
+                process.destroyForcibly()
+                throw IllegalStateException("Pi npm install timed out after 5 minutes")
+            }
             if (exit != 0) {
                 val log = installLog.takeIf(File::isFile)?.readText().orEmpty()
                 throw IllegalStateException("Pi npm install failed (exit $exit): ${log.takeLast(500)}")
