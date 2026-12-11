@@ -81,6 +81,12 @@ enum class AgentKind(
         "Google's official coding agent · Google account",
         "39.9 MB",
     ),
+    PI(
+        "pi",
+        "Pi",
+        "Earendil's extensible coding agent · Node.js runtime",
+        "15.0 MB",
+    ),
     ;
 
     companion object {
@@ -151,6 +157,7 @@ fun providersForAgent(agent: AgentKind): List<ProviderKind> = when (agent) {
     AgentKind.DEEPSEEK_HARNESS -> ProviderKind.entries.filter { it in DEEPSEEK_HARNESS_PROVIDERS }
     AgentKind.CLAUDE_CODE -> ProviderKind.entries.filterNot { it == ProviderKind.OPENCODE_ZEN }
     AgentKind.ANTIGRAVITY -> emptyList()
+    AgentKind.PI -> ProviderKind.entries.filterNot { it == ProviderKind.OPENCODE_ZEN }
 }
 
 data class ProviderProfile(

@@ -90,6 +90,7 @@ class RuntimeInstaller(private val context: Context) {
     private val devStacksFile = File(rootfs, ".pocket-dev-stacks.json")
     private val dshMarker = File(rootfs, ".pocket-dsh-version")
     private val agyMarker = File(rootfs, ".pocket-agy-version")
+    private val piMarker = File(rootfs, ".pocket-pi-version")
     private val githubCliMarker = File(rootfs, ".pocket-github-cli-version")
     private val dshAndroidCompatibilityMarker = File(rootfs, ".pocket-dsh-android-compat-version")
     private val macosMetadataRepairMarker = File(rootfs, ".pocket-macos-metadata-repair")
@@ -270,6 +271,7 @@ class RuntimeInstaller(private val context: Context) {
             com.jarves.mh.model.AgentKind.CLAUDE_CODE -> ensureClaudeInstalled(runtime.proot, 0.05f, onProgress)
             com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS -> ensureDshInstalled(runtime.proot, 0.05f, onProgress)
             com.jarves.mh.model.AgentKind.ANTIGRAVITY -> ensureAgyInstalled(runtime.proot, 0.05f, onProgress)
+            com.jarves.mh.model.AgentKind.PI -> ensurePiInstalled(runtime.proot, 0.05f, onProgress)
         }
         onProgress(RuntimeInstallProgress(str(R.string.rt_install_ready, agent.localizedTitle(context)), 1f))
     }
@@ -289,6 +291,9 @@ class RuntimeInstaller(private val context: Context) {
             com.jarves.mh.model.AgentKind.ANTIGRAVITY -> isInstalled() &&
                 File(rootfs, AGY_GUEST_PATH.removePrefix("/")).canExecute() &&
                 !agyMarker.readTextOrNull().isNullOrBlank()
+            com.jarves.mh.model.AgentKind.PI -> isInstalled() &&
+                File(rootfs, PI_GUEST_PATH.removePrefix("/")).canExecute() &&
+                !piMarker.readTextOrNull().isNullOrBlank()
         }
     }
 
@@ -300,6 +305,8 @@ class RuntimeInstaller(private val context: Context) {
     }
 
     val agyVersion: String get() = agyMarker.readTextOrNull().orEmpty()
+
+    val piVersion: String get() = piMarker.readTextOrNull().orEmpty()
 
     val githubCliVersion: String get() = githubCliMarker.readTextOrNull().orEmpty()
 
@@ -674,6 +681,53 @@ class RuntimeInstaller(private val context: Context) {
         require(isAgentInstalled(com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS)) {
             "The DeepSeek Harness runtime bundle is incomplete"
         }
+    }
+
+    private suspend fun ensurePiInstalled(
+        proot: File,
+        fraction: Float,
+        onProgress: suspend (RuntimeInstallProgress) -> Unit,
+    ) {
+        if (isAgentInstalled(com.jarves.mh.model.AgentKind.PI)) return
+        onProgress(RuntimeInstallProgress(str(R.string.rt_install_installing_version, "Pi", PI_VERSION), fraction))
+        // Pi is installed via npm inside the guest Ubuntu. The core runtime already
+        // ships Node.js and npm, so no pre-built bundle is needed.
+        val tmpWorkspace = File(context.cacheDir, "pi-install-workspace").apply { mkdirs() }
+        val installLog = File(context.cacheDir, "pi-install-${System.nanoTime()}.log")
+        val process = this.process(
+            proot,
+            rootfs,
+            tmpWorkspace,
+            environment = mapOf(
+                "PATH" to "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "HOME" to "/root",
+                "npm_config_prefix" to "/usr/local",
+                "PI_OFFLINE" to "0",
+            ),
+            guestCommand = listOf(
+                "npm",
+                "install",
+                "-g",
+                "@earendil-works/pi-coding-agent@$PI_VERSION",
+            ),
+            guestWorkspacePath = "/workspace",
+            outputFile = installLog,
+        )
+        try {
+            val exit = process.waitFor()
+            if (exit != 0) {
+                val log = installLog.takeIf(File::isFile)?.readText().orEmpty()
+                throw IllegalStateException("Pi npm install failed (exit $exit): ${log.takeLast(500)}")
+            }
+        } finally {
+            installLog.delete()
+            tmpWorkspace.deleteRecursively()
+        }
+        piMarker.writeText(PI_VERSION)
+        require(isAgentInstalled(com.jarves.mh.model.AgentKind.PI)) {
+            "The Pi runtime installation is incomplete"
+        }
+        onProgress(RuntimeInstallProgress(str(R.string.rt_install_ready, "Pi"), 1f))
     }
 
     /**
@@ -2042,6 +2096,8 @@ printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decis
         )
         private const val CLAUDE_BUNDLED_VERSION = "2.1.316"
         private const val CLAUDE_GUEST_PATH = "/usr/local/bin/claude"
+        private const val PI_GUEST_PATH = "/usr/local/bin/pi"
+        private const val PI_VERSION = "latest"
         private val CLAUDE_BUNDLE = RuntimeBundle(
             label = "Claude Code",
             fileName = "pocketdev-claude-arm64-2026.11.1.tar.zst",
