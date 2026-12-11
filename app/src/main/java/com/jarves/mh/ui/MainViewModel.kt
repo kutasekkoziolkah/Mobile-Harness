@@ -2618,6 +2618,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (kind == AgentKind.DEEPSEEK_HARNESS) preferences.dshVersion = installer.dshVersion
                 selectAgent(kind)
             }
+            result.onFailure {
+                val message = result.exceptionOrNull()?.message?.take(200)
+                    ?: str(R.string.vm_install_failed_named, kind.localizedTitle(getApplication()))
+                _state.update { it.copy(toastMessage = message) }
+            }
             _state.update { current ->
                 current.copy(
                     installedAgentVersions = installer.installedAgentVersions(),
